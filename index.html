@@ -2370,9 +2370,9 @@
             <button class="view-btn active" data-view="grid">Grid</button>
             <button class="view-btn" data-view="list">Filmstrip</button>
           </div>
-          <button class="btn btn-olive btn-sm" id="importPortfolioBtn">Import JSON</button>
+          <button type="button" class="btn btn-olive btn-sm" id="importPortfolioBtn">Import JSON</button>
           <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
-          <button class="btn btn-beige btn-sm" id="exportPortfolioBtn">Export JSON</button>
+          <button type="button" class="btn btn-beige btn-sm" id="exportPortfolioBtn">Export JSON</button>
         </div>
       </div>
 
@@ -3021,6 +3021,25 @@
           <button type="button" class="btn btn-outline-dark" id="resetSettingsBtn">Reset Defaults</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Export / Publish Backup Modal (Mobile-Safe Download & Share) -->
+  <div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportHeading">
+    <div class="modal-panel beige-panel" style="max-width: 520px;">
+      <button type="button" class="modal-close" id="closeExportModal" style="background: var(--olive-deep); color: var(--beige-light);" aria-label="Close">✕</button>
+      <span class="tag tag-beige" style="margin-bottom: 10px;">PUBLISH BACKUP</span>
+      <h2 class="serif" id="exportHeading" style="font-size: 1.9rem; line-height: 1.1; margin-bottom: 8px;">portfolio-data.json</h2>
+      <p id="exportSummaryText" style="font-size: 0.92rem; color: var(--ink-muted); margin-bottom: 14px;">Preparing your studio export…</p>
+      <div id="exportWarningBox" style="display: none; background: rgba(154, 118, 52, 0.14); border: 1px solid rgba(154, 118, 52, 0.45); color: #5c4314; border-radius: 12px; padding: 12px; font-size: 0.84rem; line-height: 1.45; margin-bottom: 14px;"></div>
+      <div style="display: grid; gap: 10px;">
+        <a id="exportDirectLink" class="btn btn-olive" href="#" download="portfolio-data.json" style="justify-content: center; text-decoration: none;">Download portfolio-data.json</a>
+        <button type="button" class="btn btn-outline-dark" id="exportShareBtn" style="display: none; justify-content: center;">Share / Save File…</button>
+        <button type="button" class="btn btn-ghost-olive" id="exportSettingsOnlyBtn" style="display: none; justify-content: center; border-color: var(--border-beige); color: var(--olive-deep);">Export Settings &amp; Quotes Only (Tiny)</button>
+      </div>
+      <p style="font-size: 0.78rem; color: var(--ink-muted); margin-top: 14px; line-height: 1.45;">
+        If the download did not start automatically, tap the green <strong>Download portfolio-data.json</strong> button above, then upload the file right beside <strong>index.html</strong> in your GitHub repo.
+      </p>
     </div>
   </div>
 
@@ -5279,32 +5298,180 @@
 
     document.getElementById('printRatesBtn').addEventListener('click', () => window.print());
 
-    document.getElementById('exportPortfolioBtn').addEventListener('click', async () => {
-      const localCustom = await getCustomWorks();
-      const localIds = new Set(localCustom.map((w) => w.id));
-      const syncedWorks = (publishedData && Array.isArray(publishedData.customWorks))
-        ? publishedData.customWorks.filter((w) => w && w.id && !localIds.has(w.id))
-        : [];
-      const allCustom = [...localCustom, ...syncedWorks];
-      const pubBa = (publishedData && publishedData.beforeAfter) ? publishedData.beforeAfter : {};
-      const outBefore = currentBaBeforeDataUrl || pubBa.before || null;
-      const outAfter = currentBaAfterDataUrl || pubBa.after || null;
-      const payload = {
-        version: 3,
-        exportedAt: new Date().toISOString(),
-        settings,
-        portraitDataUrl: currentPortraitDataUrl || (publishedData && publishedData.portraitDataUrl) || null,
-        beforeAfter: (outBefore || outAfter) ? { before: outBefore, after: outAfter } : null,
-        customWorks: allCustom
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
+    let currentExportUrl = null;
+    let currentExportBlob = null;
+    const exportModal = document.getElementById('exportModal');
+    const exportBtn = document.getElementById('exportPortfolioBtn');
+    const exportDirectLink = document.getElementById('exportDirectLink');
+    const exportShareBtn = document.getElementById('exportShareBtn');
+    const exportSettingsOnlyBtn = document.getElementById('exportSettingsOnlyBtn');
+    const exportSummaryText = document.getElementById('exportSummaryText');
+    const exportWarningBox = document.getElementById('exportWarningBox');
+
+    function releaseExportUrl() {
+      if (currentExportUrl) {
+        try { URL.revokeObjectURL(currentExportUrl); } catch {}
+        currentExportUrl = null;
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function triggerBlobDownload(url, filename) {
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'portfolio-data.json';
+      a.download = filename;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
-      showToast('Saved portfolio-data.json — upload beside index.html to publish!');
+      setTimeout(() => a.remove(), 1000);
+    }
+
+    function buildChunkedExportBlob(metaObj, worksArray) {
+      const parts = [
+        '{"version":3,"exportedAt":', JSON.stringify(metaObj.exportedAt),
+        ',"settings":', JSON.stringify(metaObj.settings),
+        ',"portraitDataUrl":', JSON.stringify(metaObj.portraitDataUrl),
+        ',"beforeAfter":', JSON.stringify(metaObj.beforeAfter),
+        ',"customWorks":['
+      ];
+      worksArray.forEach((w, idx) => {
+        if (idx > 0) parts.push(',');
+        parts.push(JSON.stringify(w));
+      });
+      parts.push(']}');
+      return new Blob(parts, { type: 'application/json' });
+    }
+
+    function openExportResult(blob, summaryMsg, warningMsg, showTinyFallback) {
+      releaseExportUrl();
+      currentExportBlob = blob;
+      currentExportUrl = URL.createObjectURL(blob);
+
+      exportDirectLink.href = currentExportUrl;
+      exportDirectLink.download = 'portfolio-data.json';
+      exportDirectLink.style.display = 'inline-flex';
+      exportDirectLink.textContent = `Download portfolio-data.json (${formatBytes(blob.size)})`;
+      exportSummaryText.textContent = summaryMsg;
+
+      if (warningMsg) {
+        exportWarningBox.style.display = 'block';
+        exportWarningBox.textContent = warningMsg;
+      } else {
+        exportWarningBox.style.display = 'none';
+        exportWarningBox.textContent = '';
+      }
+
+      exportSettingsOnlyBtn.style.display = showTinyFallback ? 'inline-flex' : 'none';
+
+      let canShareFile = false;
+      try {
+        if (navigator.canShare && typeof File === 'function') {
+          const testFile = new File([blob], 'portfolio-data.json', { type: 'application/json' });
+          canShareFile = navigator.canShare({ files: [testFile] });
+        }
+      } catch {
+        canShareFile = false;
+      }
+      exportShareBtn.style.display = canShareFile ? 'inline-flex' : 'none';
+
+      exportModal.classList.add('open');
+      try {
+        triggerBlobDownload(currentExportUrl, 'portfolio-data.json');
+      } catch {}
+    }
+
+    document.getElementById('closeExportModal').addEventListener('click', () => exportModal.classList.remove('open'));
+    exportModal.addEventListener('click', (e) => { if (e.target === exportModal) exportModal.classList.remove('open'); });
+
+    exportShareBtn.addEventListener('click', async () => {
+      if (!currentExportBlob) return;
+      try {
+        const file = new File([currentExportBlob], 'portfolio-data.json', { type: 'application/json' });
+        await navigator.share({ title: 'D1G0V portfolio-data.json', files: [file] });
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          showToast('Use the Download button above to save the file.');
+        }
+      }
+    });
+
+    exportSettingsOnlyBtn.addEventListener('click', () => {
+      try {
+        const pubBa = (publishedData && publishedData.beforeAfter) ? publishedData.beforeAfter : {};
+        const tinyBlob = buildChunkedExportBlob({
+          exportedAt: new Date().toISOString(),
+          settings,
+          portraitDataUrl: currentPortraitDataUrl || (publishedData && publishedData.portraitDataUrl) || null,
+          beforeAfter: (currentBaBeforeDataUrl || pubBa.before || currentBaAfterDataUrl || pubBa.after)
+            ? { before: currentBaBeforeDataUrl || pubBa.before || null, after: currentBaAfterDataUrl || pubBa.after || null }
+            : null
+        }, []);
+        openExportResult(
+          tinyBlob,
+          `Ready: settings, quotes, bio & portrait (${formatBytes(tinyBlob.size)}). Works were skipped to keep the file tiny.`,
+          '',
+          false
+        );
+        showToast('Tiny settings export ready!');
+      } catch (err) {
+        showToast('Settings export failed: ' + (err?.message || 'unknown error'));
+      }
+    });
+
+    exportBtn.addEventListener('click', async () => {
+      const prevLabel = exportBtn.textContent;
+      exportBtn.textContent = 'Exporting…';
+      exportBtn.disabled = true;
+      try {
+        const localCustom = await getCustomWorks();
+        const localIds = new Set(localCustom.map((w) => w.id));
+        const syncedWorks = (publishedData && Array.isArray(publishedData.customWorks))
+          ? publishedData.customWorks.filter((w) => w && w.id && !localIds.has(w.id))
+          : [];
+        const allCustom = [...localCustom, ...syncedWorks];
+        const pubBa = (publishedData && publishedData.beforeAfter) ? publishedData.beforeAfter : {};
+        const outBefore = currentBaBeforeDataUrl || pubBa.before || null;
+        const outAfter = currentBaAfterDataUrl || pubBa.after || null;
+
+        const blob = buildChunkedExportBlob({
+          exportedAt: new Date().toISOString(),
+          settings,
+          portraitDataUrl: currentPortraitDataUrl || (publishedData && publishedData.portraitDataUrl) || null,
+          beforeAfter: (outBefore || outAfter) ? { before: outBefore, after: outAfter } : null
+        }, allCustom);
+
+        const sizeMb = blob.size / (1024 * 1024);
+        const warning = sizeMb > 24
+          ? `Heads up: this file is ${sizeMb.toFixed(1)} MB, which is larger than GitHub's 25 MB web upload limit. Heavy video or large raw photo files cause this. You can use external source links (Open Source ↗) for large videos, or tap "Export Settings & Quotes Only" below.`
+          : '';
+
+        openExportResult(
+          blob,
+          `Ready: ${allCustom.length} custom work${allCustom.length === 1 ? '' : 's'} + settings, quotes & studio images (${formatBytes(blob.size)}).`,
+          warning,
+          sizeMb > 15
+        );
+        showToast(`portfolio-data.json ready (${formatBytes(blob.size)})`);
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : 'Your uploaded media may be too large for phone memory.';
+        exportSummaryText.textContent = `Could not bundle all works: ${msg}`;
+        exportWarningBox.style.display = 'block';
+        exportWarningBox.textContent = 'Tip: Large uploaded videos/images can exceed mobile browser memory during export. Tap "Export Settings & Quotes Only" below, or delete heavy videos and link them with the Source URL field instead.';
+        exportDirectLink.style.display = 'none';
+        exportShareBtn.style.display = 'none';
+        exportSettingsOnlyBtn.style.display = 'inline-flex';
+        exportModal.classList.add('open');
+        showToast('Export failed — see options on screen');
+      } finally {
+        exportBtn.textContent = prevLabel;
+        exportBtn.disabled = false;
+      }
     });
 
     document.getElementById('importPortfolioBtn').addEventListener('click', () => {
