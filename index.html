@@ -3030,15 +3030,17 @@
       <button type="button" class="modal-close" id="closeExportModal" style="background: var(--olive-deep); color: var(--beige-light);" aria-label="Close">✕</button>
       <span class="tag tag-beige" style="margin-bottom: 10px;">PUBLISH BACKUP</span>
       <h2 class="serif" id="exportHeading" style="font-size: 1.9rem; line-height: 1.1; margin-bottom: 8px;">portfolio-data.json</h2>
-      <p id="exportSummaryText" style="font-size: 0.92rem; color: var(--ink-muted); margin-bottom: 14px;">Preparing your studio export…</p>
-      <div id="exportWarningBox" style="display: none; background: rgba(154, 118, 52, 0.14); border: 1px solid rgba(154, 118, 52, 0.45); color: #5c4314; border-radius: 12px; padding: 12px; font-size: 0.84rem; line-height: 1.45; margin-bottom: 14px;"></div>
+      <p id="exportSummaryText" style="font-size: 0.92rem; color: var(--ink-muted); margin-bottom: 12px;">Preparing your studio export…</p>
+      <div id="exportWarningBox" style="display: none; background: rgba(154, 118, 52, 0.14); border: 1px solid rgba(154, 118, 52, 0.45); color: #5c4314; border-radius: 12px; padding: 12px; font-size: 0.84rem; line-height: 1.45; margin-bottom: 12px;"></div>
+      <div id="exportBreakdownBox" style="display: none; background: var(--beige-warm); border: 1px solid var(--border-beige); border-radius: 12px; padding: 10px 12px; font-size: 0.8rem; color: var(--ink-dark); line-height: 1.45; margin-bottom: 14px;"></div>
       <div style="display: grid; gap: 10px;">
+        <button type="button" class="btn btn-olive" id="exportOptimizeBtn" style="display: none; justify-content: center;">Optimize All Works for GitHub (&lt; 25 MB)</button>
         <a id="exportDirectLink" class="btn btn-olive" href="#" download="portfolio-data.json" style="justify-content: center; text-decoration: none;">Download portfolio-data.json</a>
         <button type="button" class="btn btn-outline-dark" id="exportShareBtn" style="display: none; justify-content: center;">Share / Save File…</button>
-        <button type="button" class="btn btn-ghost-olive" id="exportSettingsOnlyBtn" style="display: none; justify-content: center; border-color: var(--border-beige); color: var(--olive-deep);">Export Settings &amp; Quotes Only (Tiny)</button>
+        <button type="button" class="btn btn-ghost-olive" id="exportSettingsOnlyBtn" style="display: none; justify-content: center; border-color: var(--border-beige); color: var(--olive-deep);">Settings &amp; Quotes Only (No Works)</button>
       </div>
       <p style="font-size: 0.78rem; color: var(--ink-muted); margin-top: 14px; line-height: 1.45;">
-        If the download did not start automatically, tap the green <strong>Download portfolio-data.json</strong> button above, then upload the file right beside <strong>index.html</strong> in your GitHub repo.
+        Tip: <strong>Optimize</strong> shrinks large photos &amp; saves video cover thumbnails <em>only inside the exported file</em> — your originals on this phone stay untouched.
       </p>
     </div>
   </div>
@@ -5300,13 +5302,16 @@
 
     let currentExportUrl = null;
     let currentExportBlob = null;
+    let pendingExportSnapshot = null;
     const exportModal = document.getElementById('exportModal');
     const exportBtn = document.getElementById('exportPortfolioBtn');
+    const exportOptimizeBtn = document.getElementById('exportOptimizeBtn');
     const exportDirectLink = document.getElementById('exportDirectLink');
     const exportShareBtn = document.getElementById('exportShareBtn');
     const exportSettingsOnlyBtn = document.getElementById('exportSettingsOnlyBtn');
     const exportSummaryText = document.getElementById('exportSummaryText');
     const exportWarningBox = document.getElementById('exportWarningBox');
+    const exportBreakdownBox = document.getElementById('exportBreakdownBox');
 
     function releaseExportUrl() {
       if (currentExportUrl) {
@@ -5319,6 +5324,127 @@
       if (bytes < 1024) return `${bytes} B`;
       if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
       return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function estimateStrBytes(str) {
+      return typeof str === 'string' ? str.length : 0;
+    }
+
+    function estimateWorkBytes(w) {
+      return estimateStrBytes(w?.mediaDataUrl) + estimateStrBytes(w?.title) + estimateStrBytes(w?.description) + 600;
+    }
+
+    function dataUrlToBlob(dataUrl) {
+      const comma = dataUrl.indexOf(',');
+      if (comma < 0) return null;
+      const header = dataUrl.slice(0, comma);
+      const mimeMatch = header.match(/data:([^;]+)/i);
+      const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+      const b64 = dataUrl.slice(comma + 1);
+      const binary = atob(b64);
+      const len = binary.length;
+      const arr = new Uint8Array(len);
+      for (let i = 0; i < len; i++) arr[i] = binary.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    function compressImageDataUrl(dataUrl, maxDim = 1280, quality = 0.78) {
+      return new Promise((resolve) => {
+        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+          resolve(dataUrl);
+          return;
+        }
+        // Skip tiny already-compressed images under ~160 KB
+        if (dataUrl.length < 220000) {
+          resolve(dataUrl);
+          return;
+        }
+        const img = new Image();
+        let done = false;
+        const finish = (res) => { if (!done) { done = true; resolve(res); } };
+        const timer = setTimeout(() => finish(dataUrl), 8000);
+        img.onload = () => {
+          clearTimeout(timer);
+          try {
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (!w || !h) { finish(dataUrl); return; }
+            const scale = Math.min(1, maxDim / Math.max(w, h));
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const out = canvas.toDataURL('image/jpeg', quality);
+            finish(out && out.length < dataUrl.length ? out : dataUrl);
+          } catch {
+            finish(dataUrl);
+          }
+        };
+        img.onerror = () => { clearTimeout(timer); finish(dataUrl); };
+        img.src = dataUrl;
+      });
+    }
+
+    function extractVideoPosterDataUrl(videoDataUrl, maxDim = 1080, quality = 0.76) {
+      return new Promise((resolve) => {
+        if (!videoDataUrl || typeof videoDataUrl !== 'string' || !videoDataUrl.startsWith('data:video/')) {
+          resolve(null);
+          return;
+        }
+        let blobUrl = null;
+        try {
+          const blob = dataUrlToBlob(videoDataUrl);
+          if (!blob) { resolve(null); return; }
+          blobUrl = URL.createObjectURL(blob);
+        } catch {
+          resolve(null);
+          return;
+        }
+        const vid = document.createElement('video');
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = 'auto';
+        let done = false;
+        const finish = (res) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {}
+          if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch {} }
+          resolve(res);
+        };
+        const timer = setTimeout(() => finish(null), 9000);
+        const grab = () => {
+          try {
+            const vw = vid.videoWidth;
+            const vh = vid.videoHeight;
+            if (!vw || !vh) { finish(null); return; }
+            const scale = Math.min(1, maxDim / Math.max(vw, vh));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(vw * scale));
+            canvas.height = Math.max(1, Math.round(vh * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+            finish(canvas.toDataURL('image/jpeg', quality));
+          } catch {
+            finish(null);
+          }
+        };
+        vid.onloadeddata = () => {
+          if (vid.duration && vid.duration > 0.5) {
+            try { vid.currentTime = Math.min(0.4, vid.duration * 0.15); return; } catch {}
+          }
+          grab();
+        };
+        vid.onseeked = grab;
+        vid.onerror = () => finish(null);
+        vid.src = blobUrl;
+      });
     }
 
     function triggerBlobDownload(url, filename) {
@@ -5348,7 +5474,7 @@
       return new Blob(parts, { type: 'application/json' });
     }
 
-    function openExportResult(blob, summaryMsg, warningMsg, showTinyFallback) {
+    function openExportResult(blob, summaryMsg, warningMsg, opts = {}) {
       releaseExportUrl();
       currentExportBlob = blob;
       currentExportUrl = URL.createObjectURL(blob);
@@ -5367,7 +5493,14 @@
         exportWarningBox.textContent = '';
       }
 
-      exportSettingsOnlyBtn.style.display = showTinyFallback ? 'inline-flex' : 'none';
+      exportBreakdownBox.style.display = opts.breakdownHtml ? 'block' : 'none';
+      exportBreakdownBox.innerHTML = opts.breakdownHtml || '';
+
+      exportOptimizeBtn.style.display = opts.showOptimize ? 'inline-flex' : 'none';
+      exportOptimizeBtn.disabled = false;
+      exportOptimizeBtn.textContent = opts.optimizeLabel || 'Optimize All Works for GitHub (< 25 MB)';
+
+      exportSettingsOnlyBtn.style.display = opts.showTinyFallback ? 'inline-flex' : 'none';
 
       let canShareFile = false;
       try {
@@ -5381,9 +5514,26 @@
       exportShareBtn.style.display = canShareFile ? 'inline-flex' : 'none';
 
       exportModal.classList.add('open');
-      try {
-        triggerBlobDownload(currentExportUrl, 'portfolio-data.json');
-      } catch {}
+      if (opts.autoDownload !== false) {
+        try {
+          triggerBlobDownload(currentExportUrl, 'portfolio-data.json');
+        } catch {}
+      }
+    }
+
+    function renderBreakdownHtml(works, portraitBytes, baBytes) {
+      const rows = works.map((w) => ({
+        label: w.title || 'Untitled',
+        kind: (w.mediaType === 'video' || (w.mediaDataUrl || '').startsWith('data:video/')) ? 'Video' : 'Image',
+        bytes: estimateWorkBytes(w)
+      }));
+      if (portraitBytes > 100000) rows.push({ label: 'Portrait Photo', kind: 'Portrait', bytes: portraitBytes });
+      if (baBytes > 100000) rows.push({ label: 'Before / After Photos', kind: 'Color Lab', bytes: baBytes });
+      rows.sort((a, b) => b.bytes - a.bytes);
+      const top = rows.slice(0, 4);
+      if (!top.length) return '';
+      return `<strong>Largest items:</strong><br>` +
+        top.map((r) => `• ${escapeHTML(r.label)} (${escapeHTML(r.kind)}) — <strong>${formatBytes(r.bytes)}</strong>`).join('<br>');
     }
 
     document.getElementById('closeExportModal').addEventListener('click', () => exportModal.classList.remove('open'));
@@ -5414,19 +5564,122 @@
         }, []);
         openExportResult(
           tinyBlob,
-          `Ready: settings, quotes, bio & portrait (${formatBytes(tinyBlob.size)}). Works were skipped to keep the file tiny.`,
+          `Settings, quotes, bio & portrait only (${formatBytes(tinyBlob.size)}). Uploaded works were skipped.`,
           '',
-          false
+          { showTinyFallback: false, showOptimize: false }
         );
-        showToast('Tiny settings export ready!');
+        showToast('Settings-only export ready!');
       } catch (err) {
         showToast('Settings export failed: ' + (err?.message || 'unknown error'));
       }
     });
 
+    async function runOptimizedExport(snapshot) {
+      const total = snapshot.allCustom.length;
+      exportOptimizeBtn.disabled = true;
+      exportDirectLink.style.display = 'none';
+      exportShareBtn.style.display = 'none';
+      exportWarningBox.style.display = 'none';
+
+      let videoThumbsMade = 0;
+      let photosShrunk = 0;
+      const optWorks = [];
+
+      const runPass = async (maxImgDim, imgQuality, videosToPoster) => {
+        optWorks.length = 0;
+        videoThumbsMade = 0;
+        photosShrunk = 0;
+
+        for (let i = 0; i < total; i++) {
+          const w = snapshot.allCustom[i];
+          exportSummaryText.textContent = `Optimizing work ${i + 1} of ${total}: ${w.title || 'Untitled'}…`;
+          await new Promise((r) => setTimeout(r, 0));
+
+          const copy = { ...w };
+          const dUrl = typeof copy.mediaDataUrl === 'string' ? copy.mediaDataUrl : '';
+          const isVideoData = dUrl.startsWith('data:video/') || (copy.mediaType === 'video' && dUrl.length > 2500000);
+
+          if (isVideoData && (videosToPoster || dUrl.length > 3500000)) {
+            const poster = await extractVideoPosterDataUrl(dUrl, maxImgDim, imgQuality);
+            if (poster) {
+              copy.mediaDataUrl = poster;
+              copy.mediaType = 'image';
+              videoThumbsMade++;
+            } else {
+              copy.mediaDataUrl = null;
+              copy.mediaType = 'image';
+              copy.artType = copy.artType || 'video-reel';
+              videoThumbsMade++;
+            }
+          } else if (dUrl.startsWith('data:image/')) {
+            const shrunk = await compressImageDataUrl(dUrl, maxImgDim, imgQuality);
+            if (shrunk && shrunk.length < dUrl.length) photosShrunk++;
+            copy.mediaDataUrl = shrunk;
+          }
+          optWorks.push(copy);
+        }
+
+        exportSummaryText.textContent = 'Optimizing portrait & Before/After images…';
+        await new Promise((r) => setTimeout(r, 0));
+        const optPortrait = await compressImageDataUrl(snapshot.portraitDataUrl, maxImgDim, Math.min(0.82, imgQuality + 0.04));
+        const optBefore = await compressImageDataUrl(snapshot.outBefore, maxImgDim, Math.min(0.82, imgQuality + 0.04));
+        const optAfter = await compressImageDataUrl(snapshot.outAfter, maxImgDim, Math.min(0.82, imgQuality + 0.04));
+
+        return buildChunkedExportBlob({
+          exportedAt: new Date().toISOString(),
+          settings,
+          portraitDataUrl: optPortrait || null,
+          beforeAfter: (optBefore || optAfter) ? { before: optBefore || null, after: optAfter || null } : null
+        }, optWorks);
+      };
+
+      try {
+        let blob = await runPass(1280, 0.78, true);
+        if (blob.size > 23 * 1024 * 1024) {
+          exportSummaryText.textContent = `Still ${formatBytes(blob.size)} — running extra compression pass…`;
+          blob = await runPass(900, 0.65, true);
+        }
+        if (blob.size > 23 * 1024 * 1024) {
+          exportSummaryText.textContent = `Still ${formatBytes(blob.size)} — compacting thumbnails further…`;
+          blob = await runPass(680, 0.56, true);
+        }
+
+        const sizeMb = blob.size / (1024 * 1024);
+        const notes = [];
+        if (photosShrunk) notes.push(`${photosShrunk} photo${photosShrunk === 1 ? '' : 's'} compressed`);
+        if (videoThumbsMade) notes.push(`${videoThumbsMade} heavy video${videoThumbsMade === 1 ? '' : 's'} saved as cover thumbnail (link full video via Source URL ↗)`);
+        const detail = notes.length ? ` (${notes.join(' • ')})` : '';
+
+        openExportResult(
+          blob,
+          `Ready! Shrank from ${formatBytes(snapshot.estBytes)} → ${formatBytes(blob.size)} — all ${total} work${total === 1 ? '' : 's'} included${detail}.`,
+          sizeMb > 24 ? `Still ${sizeMb.toFixed(1)} MB (GitHub web limit is 25 MB). Try removing a few heavy items or upload via GitHub Desktop.` : '',
+          {
+            showOptimize: false,
+            showTinyFallback: sizeMb > 24,
+            breakdownHtml: renderBreakdownHtml(optWorks, 0, 0),
+            autoDownload: sizeMb <= 24
+          }
+        );
+        showToast(`Optimized! ${formatBytes(blob.size)} ready`);
+      } catch (err) {
+        exportSummaryText.textContent = `Optimization failed: ${(err && err.message) || 'phone memory limit reached'}.`;
+        exportWarningBox.style.display = 'block';
+        exportWarningBox.textContent = 'Tip: Delete the heaviest raw video file on this phone (re-add it with a YouTube/Drive/TikTok Source URL instead), then tap Export JSON again.';
+        exportOptimizeBtn.disabled = false;
+        exportOptimizeBtn.style.display = 'inline-flex';
+        exportSettingsOnlyBtn.style.display = 'inline-flex';
+        showToast('Optimization hit a memory error');
+      }
+    }
+
+    exportOptimizeBtn.addEventListener('click', () => {
+      if (pendingExportSnapshot) runOptimizedExport(pendingExportSnapshot);
+    });
+
     exportBtn.addEventListener('click', async () => {
       const prevLabel = exportBtn.textContent;
-      exportBtn.textContent = 'Exporting…';
+      exportBtn.textContent = 'Checking…';
       exportBtn.disabled = true;
       try {
         const localCustom = await getCustomWorks();
@@ -5438,36 +5691,67 @@
         const pubBa = (publishedData && publishedData.beforeAfter) ? publishedData.beforeAfter : {};
         const outBefore = currentBaBeforeDataUrl || pubBa.before || null;
         const outAfter = currentBaAfterDataUrl || pubBa.after || null;
+        const portraitDataUrl = currentPortraitDataUrl || (publishedData && publishedData.portraitDataUrl) || null;
+
+        const portraitBytes = estimateStrBytes(portraitDataUrl);
+        const baBytes = estimateStrBytes(outBefore) + estimateStrBytes(outAfter);
+        const worksBytes = allCustom.reduce((sum, w) => sum + estimateWorkBytes(w), 0);
+        const estBytes = portraitBytes + baBytes + worksBytes + 4096;
+        const estMb = estBytes / (1024 * 1024);
+
+        pendingExportSnapshot = { allCustom, portraitDataUrl, outBefore, outAfter, estBytes };
+        const breakdownHtml = renderBreakdownHtml(allCustom, portraitBytes, baBytes);
+
+        // If > 22 MB (like 625 MB!), skip building the giant raw blob so Android Chrome never crashes
+        if (estMb > 22) {
+          releaseExportUrl();
+          exportDirectLink.style.display = 'none';
+          exportShareBtn.style.display = 'none';
+          exportSummaryText.textContent = `Your library is ${formatBytes(estBytes)} (${allCustom.length} work${allCustom.length === 1 ? '' : 's'}) — too large for GitHub's 25 MB upload limit as raw files.`;
+          exportWarningBox.style.display = 'block';
+          exportWarningBox.textContent = 'Tap the green button below to shrink photos and save video cover thumbnails inside portfolio-data.json while keeping EVERY work card, folder, title, and spec. Your originals on this phone stay untouched!';
+          exportBreakdownBox.style.display = breakdownHtml ? 'block' : 'none';
+          exportBreakdownBox.innerHTML = breakdownHtml;
+          exportOptimizeBtn.style.display = 'inline-flex';
+          exportOptimizeBtn.disabled = false;
+          exportOptimizeBtn.textContent = 'Optimize All Works for GitHub (< 25 MB)';
+          exportSettingsOnlyBtn.style.display = 'inline-flex';
+          exportModal.classList.add('open');
+          showToast(`Library is ${formatBytes(estBytes)} — tap Optimize`);
+          return;
+        }
 
         const blob = buildChunkedExportBlob({
           exportedAt: new Date().toISOString(),
           settings,
-          portraitDataUrl: currentPortraitDataUrl || (publishedData && publishedData.portraitDataUrl) || null,
+          portraitDataUrl,
           beforeAfter: (outBefore || outAfter) ? { before: outBefore, after: outAfter } : null
         }, allCustom);
-
-        const sizeMb = blob.size / (1024 * 1024);
-        const warning = sizeMb > 24
-          ? `Heads up: this file is ${sizeMb.toFixed(1)} MB, which is larger than GitHub's 25 MB web upload limit. Heavy video or large raw photo files cause this. You can use external source links (Open Source ↗) for large videos, or tap "Export Settings & Quotes Only" below.`
-          : '';
 
         openExportResult(
           blob,
           `Ready: ${allCustom.length} custom work${allCustom.length === 1 ? '' : 's'} + settings, quotes & studio images (${formatBytes(blob.size)}).`,
-          warning,
-          sizeMb > 15
+          '',
+          {
+            showOptimize: blob.size > 4 * 1024 * 1024,
+            optimizeLabel: 'Make Even Smaller (Faster Load)',
+            showTinyFallback: false,
+            breakdownHtml: blob.size > 4 * 1024 * 1024 ? breakdownHtml : ''
+          }
         );
         showToast(`portfolio-data.json ready (${formatBytes(blob.size)})`);
       } catch (err) {
         const msg = (err && err.message) ? err.message : 'Your uploaded media may be too large for phone memory.';
-        exportSummaryText.textContent = `Could not bundle all works: ${msg}`;
+        exportSummaryText.textContent = `Could not bundle raw works: ${msg}`;
         exportWarningBox.style.display = 'block';
-        exportWarningBox.textContent = 'Tip: Large uploaded videos/images can exceed mobile browser memory during export. Tap "Export Settings & Quotes Only" below, or delete heavy videos and link them with the Source URL field instead.';
+        exportWarningBox.textContent = 'Tip: Large raw videos/images exceed mobile memory. Tap "Settings & Quotes Only" below, or delete heavy raw videos and link them with the Source URL field instead.';
+        exportBreakdownBox.style.display = 'none';
+        exportOptimizeBtn.style.display = 'none';
         exportDirectLink.style.display = 'none';
         exportShareBtn.style.display = 'none';
         exportSettingsOnlyBtn.style.display = 'inline-flex';
         exportModal.classList.add('open');
-        showToast('Export failed — see options on screen');
+        showToast('Export hit an error — see popup');
       } finally {
         exportBtn.textContent = prevLabel;
         exportBtn.disabled = false;
