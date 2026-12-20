@@ -2231,9 +2231,38 @@
       color: var(--beige-gold);
       opacity: 0.9;
     }
+
+    /* Visitor Mode (default public view): hide every studio edit/add/upload/export control */
+    body.visitor-mode .owner-only,
+    body.visitor-mode .vault-footer-note {
+      display: none !important;
+    }
+
+    .owner-mode-toggle {
+      background: transparent;
+      border: none;
+      color: var(--beige-sand);
+      opacity: 0.45;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      padding: 4px 6px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      transition: opacity 0.2s ease, color 0.2s ease;
+    }
+    .owner-mode-toggle:hover {
+      opacity: 0.95;
+      color: var(--beige-gold);
+    }
+    body:not(.visitor-mode) .owner-mode-toggle {
+      opacity: 0.95;
+      color: var(--beige-gold);
+    }
   </style>
 </head>
-<body>
+<body class="visitor-mode">
   <div class="grain-overlay"></div>
   <div class="custom-cursor" id="cursor"></div>
   <div class="toast" id="toast">Copied!</div>
@@ -2258,8 +2287,8 @@
       </nav>
 
       <div class="nav-actions">
-        <button class="btn btn-ghost-olive btn-icon" id="openSettingsBtn" title="Studio Settings (Profile, Socials &amp; Rates)" aria-label="Open Studio Settings">⚙</button>
-        <button class="btn btn-beige btn-sm" id="openAddModalBtn">+ Add Work</button>
+        <button class="btn btn-ghost-olive btn-icon owner-only" id="openSettingsBtn" title="Studio Settings (Profile, Socials &amp; Rates)" aria-label="Open Studio Settings">⚙</button>
+        <button class="btn btn-beige btn-sm owner-only" id="openAddModalBtn">+ Add Work</button>
         <button class="menu-toggle" id="menuToggle" aria-label="Toggle Menu">☰</button>
       </div>
     </div>
@@ -2370,9 +2399,9 @@
             <button class="view-btn active" data-view="grid">Grid</button>
             <button class="view-btn" data-view="list">Filmstrip</button>
           </div>
-          <button type="button" class="btn btn-olive btn-sm" id="importPortfolioBtn">Import JSON</button>
+          <button type="button" class="btn btn-olive btn-sm owner-only" id="importPortfolioBtn">Import JSON</button>
           <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
-          <button type="button" class="btn btn-beige btn-sm" id="exportPortfolioBtn">Export JSON</button>
+          <button type="button" class="btn btn-beige btn-sm owner-only" id="exportPortfolioBtn">Export JSON</button>
         </div>
       </div>
 
@@ -2503,7 +2532,7 @@
             <div><span>COLOR PROFILE</span><span>10-Bit Log → Rec.709</span></div>
             <div><span>GRAIN / HALATION</span><span>Subtle 35mm Emulation</span></div>
           </div>
-          <div class="ba-upload-row no-print">
+          <div class="ba-upload-row no-print owner-only">
             <input type="file" id="baBeforeInput" accept="image/*" hidden />
             <input type="file" id="baAfterInput" accept="image/*" hidden />
             <button type="button" class="btn btn-ghost-olive btn-sm" id="uploadBaBeforeBtn">Upload Raw</button>
@@ -2524,7 +2553,7 @@
           <h2>Selected Clients &amp;<br />Kind Words.</h2>
         </div>
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-outline-dark btn-sm no-print" id="editReviewsBtn">Edit Clients &amp; Quotes</button>
+          <button type="button" class="btn btn-outline-dark btn-sm no-print owner-only" id="editReviewsBtn">Edit Clients &amp; Quotes</button>
         </div>
       </div>
 
@@ -2547,7 +2576,7 @@
             <button class="curr-btn" data-curr="USD">$ USD</button>
             <button class="curr-btn" data-curr="GBP">£ GBP</button>
           </div>
-          <button class="btn btn-ghost-olive btn-sm no-print" id="editRatesBtn">Edit Rates</button>
+          <button class="btn btn-ghost-olive btn-sm no-print owner-only" id="editRatesBtn">Edit Rates</button>
           <button class="btn btn-olive btn-sm no-print" id="printRatesBtn">Print / PDF</button>
         </div>
       </div>
@@ -2561,7 +2590,7 @@
     <div class="container about-grid reveal">
       <div class="portrait-frame">
         <div class="portrait-art" id="morganPortraitArt"></div>
-        <div class="portrait-actions no-print">
+        <div class="portrait-actions no-print owner-only">
           <input type="file" id="portraitInput" accept="image/*" hidden />
           <button class="btn btn-beige btn-sm" id="uploadPortraitBtn" style="padding: 6px 12px; font-size: 0.72rem;">Upload Photo</button>
           <button class="btn btn-olive btn-sm" id="resetPortraitBtn" style="display: none; padding: 6px 10px; font-size: 0.72rem;">Reset</button>
@@ -2612,14 +2641,14 @@
             <h4>Education &amp; Focus</h4>
             <div class="cv-entry">
               <strong id="aboutEduTitle">Visual Communication &amp; Creative Direction</strong>
-              <span id="aboutEduSub">Self-Directed Studio Practice • Edit in Settings</span>
+              <span id="aboutEduSub">Self-Directed Studio Practice</span>
               <small>Lagos • Global</small>
             </div>
           </div>
         </div>
 
         <div style="margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap;" class="no-print">
-          <button class="btn btn-beige btn-sm" id="editBioBtn">Edit Bio &amp; Profile</button>
+          <button class="btn btn-beige btn-sm owner-only" id="editBioBtn">Edit Bio &amp; Profile</button>
           <a href="#contact" class="btn btn-ghost-olive btn-sm">Work With Me →</a>
         </div>
       </div>
@@ -2663,7 +2692,7 @@
         <div style="margin-top: 20px;">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
             <span class="mono" style="font-size: 0.72rem; color: var(--olive-mid); letter-spacing: 0.08em;">SOCIAL &amp; DIRECT CHANNELS</span>
-            <button class="btn btn-outline-dark btn-sm" id="manageSocialsBtn" style="padding: 5px 10px; font-size: 0.7rem;">Edit Links</button>
+            <button class="btn btn-outline-dark btn-sm owner-only" id="manageSocialsBtn" style="padding: 5px 10px; font-size: 0.7rem;">Edit Links</button>
           </div>
           <div class="social-grid" id="contactSocialGrid"></div>
         </div>
@@ -2745,7 +2774,11 @@
     <div class="container footer-row">
       <div>© <span id="yearNow"></span> <strong id="footerBrand">D1G0V</strong> — <span id="footerOwner">Morgan Samuel</span>. All Rights Reserved.</div>
       <div>Graphic Design • Photography • Videography</div>
-      <div><a href="mailto:Morgansamuel65@gmail.com" id="footerEmailLink" style="color: var(--beige-gold); text-decoration: none;">Morgansamuel65@gmail.com</a></div>
+      <div>
+        <a href="mailto:Morgansamuel65@gmail.com" id="footerEmailLink" style="color: var(--beige-gold); text-decoration: none;">Morgansamuel65@gmail.com</a>
+        <span style="opacity: 0.3; margin: 0 8px;">•</span>
+        <button type="button" class="owner-mode-toggle" id="ownerModeToggleBtn" aria-label="Toggle Studio Mode">Studio</button>
+      </div>
     </div>
   </footer>
 
@@ -2775,7 +2808,7 @@
           <div style="display: grid; gap: 8px;">
             <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost-olive btn-sm" id="lbSourceLink" style="display: none; width: 100%; border-color: var(--beige-gold); color: var(--beige-light);">Open Source ↗</a>
             <a href="#contact" class="btn btn-beige" id="lbBookSimilar" style="width: 100%;">Commission Similar →</a>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <div class="owner-only" style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button class="btn btn-olive btn-sm" id="lbPinBtn" style="flex: 1;">Pin to Hero</button>
               <button class="btn btn-ghost-olive btn-sm" id="lbEditBtn" style="display: none; flex: 1;">Edit</button>
               <button class="btn btn-ghost-olive btn-sm" id="lbDeleteBtn" style="flex: 1; border-color: rgba(217,114,91,0.55); color: #f6b3a4;">Remove</button>
@@ -3176,7 +3209,7 @@
       about1: "D1G0V is my creative playground and multidisciplinary studio. Instead of separating graphic design, photography, and videography into different silos, I direct all three together—so a shoot's lighting naturally complements the typography and the motion edit.",
       about2: 'Inspired by analog film grain, botanical olive shadows, and warm sand paper textures, every project is built to feel human, tactile, and memorable.',
       eduTitle: 'Visual Communication & Creative Direction',
-      eduSub: 'Self-Directed Studio Practice • Edit in Settings',
+      eduSub: 'Self-Directed Studio Practice',
       exp1Period: '2023 — Present',
       exp1Role: 'Creative Director & Designer',
       exp1Org: 'D1G0V Studio (Freelance)',
@@ -3683,19 +3716,28 @@
         .filter(Boolean);
       pillRow.innerHTML = rawClients.map((c) => `<span class="client-pill">${escapeHTML(c)}</span>`).join('');
 
-      const quotes = (Array.isArray(settings.testimonials) && settings.testimonials.length
+      const rawQuotes = (Array.isArray(settings.testimonials) && settings.testimonials.length
         ? settings.testimonials
         : DEFAULT_SETTINGS.testimonials
       ).filter((t) => t && (t.quote || '').trim());
+      const isVisitor = document.body.classList.contains('visitor-mode');
+      const quotes = isVisitor ? rawQuotes.filter((t) => !t.isTemplate) : rawQuotes;
 
       if (!quotes.length) {
-        grid.innerHTML = `
-          <div style="grid-column: 1 / -1; text-align: center; padding: 36px 20px; border: 1px dashed var(--border-beige); border-radius: var(--radius-lg); color: var(--ink-muted);">
-            No client quotes added yet — tap <strong>Edit Clients &amp; Quotes</strong> to add real feedback.
-          </div>`;
+        if (isVisitor) {
+          grid.innerHTML = '';
+          grid.style.display = 'none';
+        } else {
+          grid.style.display = '';
+          grid.innerHTML = `
+            <div style="grid-column: 1 / -1; text-align: center; padding: 36px 20px; border: 1px dashed var(--border-beige); border-radius: var(--radius-lg); color: var(--ink-muted);">
+              No client quotes added yet — tap <strong>Edit Clients &amp; Quotes</strong> to add real feedback.
+            </div>`;
+        }
         return;
       }
 
+      grid.style.display = '';
       grid.innerHTML = quotes.map((t) => `
         <article class="quote-card">
           <div>
@@ -3703,7 +3745,7 @@
             <p class="quote-text">${escapeHTML(t.quote)}</p>
           </div>
           <div class="quote-author">
-            ${t.isTemplate ? '<span class="quote-template-tag">Template Slot — Edit in Settings</span>' : ''}
+            ${t.isTemplate ? '<span class="quote-template-tag owner-only">Template Slot — Edit in Settings</span>' : ''}
             <strong>${escapeHTML(t.author || 'Client')}</strong>
             <span>${escapeHTML(t.role || 'Commission')}</span>
           </div>
@@ -4109,7 +4151,7 @@
         `;
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.className = 'btn btn-olive btn-sm';
+        addBtn.className = 'btn btn-olive btn-sm owner-only';
         addBtn.textContent = '+ Add Work';
         addBtn.onclick = () => openAddModal();
         actions.appendChild(addBtn);
@@ -4139,7 +4181,7 @@
         };
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.className = 'btn btn-olive btn-sm';
+        addBtn.className = 'btn btn-olive btn-sm owner-only';
         addBtn.textContent = `+ Add to ${currentFilter}`;
         addBtn.onclick = () => openAddModal(currentFilter, '');
         actions.appendChild(backBtn);
@@ -4178,7 +4220,7 @@
         };
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.className = 'btn btn-olive btn-sm';
+        addBtn.className = 'btn btn-olive btn-sm owner-only';
         addBtn.textContent = '+ Add to Series';
         addBtn.onclick = () => openAddModal(currentFilter, currentSeries);
         actions.appendChild(backBtn);
@@ -4195,7 +4237,7 @@
         worksGrid.innerHTML = `
           <div style="grid-column: 1 / -1; text-align: center; padding: 54px 20px; border: 1px dashed var(--border-olive); border-radius: var(--radius-lg);">
             <p class="serif" style="font-size: 1.8rem; margin-bottom: 8px;">No works match this view yet.</p>
-            <p style="color: var(--beige-sand); font-size: 0.9rem;">Try clearing your search or click <strong>+ Add Work</strong> to upload new pieces.</p>
+            <p style="color: var(--beige-sand); font-size: 0.9rem;">Try clearing your search or picking another discipline.<span class="owner-only"> Or click <strong>+ Add Work</strong> to upload new pieces.</span></p>
           </div>`;
         return;
       }
@@ -5993,8 +6035,40 @@
       toastTimer = setTimeout(() => t.classList.remove('show'), 2700);
     }
 
+    const OWNER_MODE_KEY = 'D1G0V_OwnerMode_v1';
+    const ownerModeToggleBtn = document.getElementById('ownerModeToggleBtn');
+
+    function setOwnerMode(enabled, persist = true) {
+      document.body.classList.toggle('visitor-mode', !enabled);
+      if (ownerModeToggleBtn) {
+        ownerModeToggleBtn.textContent = enabled ? 'Exit Studio Mode' : 'Studio';
+        ownerModeToggleBtn.title = enabled ? 'Switch back to public visitor view' : 'Enable studio editing controls';
+      }
+      if (persist) {
+        try { localStorage.setItem(OWNER_MODE_KEY, enabled ? '1' : '0'); } catch {}
+      }
+      renderClientsAndQuotes();
+    }
+
+    if (ownerModeToggleBtn) {
+      ownerModeToggleBtn.addEventListener('click', () => {
+        const currentlyVisitor = document.body.classList.contains('visitor-mode');
+        setOwnerMode(currentlyVisitor, true);
+        showToast(currentlyVisitor ? 'Studio Mode ON — edit controls visible' : 'Visitor Mode ON — clean client view');
+      });
+    }
+
     // Boot (load published portfolio-data.json first so new visitors see real work)
     (async function bootStudio() {
+      const params = new URLSearchParams(window.location.search);
+      const urlRequestsStudio = params.get('studio') === '1' || params.get('edit') === '1';
+      let savedOwner = false;
+      try { savedOwner = localStorage.getItem(OWNER_MODE_KEY) === '1'; } catch {}
+      if (urlRequestsStudio) {
+        setOwnerMode(true, true);
+      } else {
+        setOwnerMode(savedOwner, false);
+      }
       await loadPublishedBundle();
       applySettingsUI();
       await renderPortrait();
